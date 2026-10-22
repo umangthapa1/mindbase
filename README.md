@@ -25,6 +25,11 @@ Mindbase brings chat, memory, notes, documents, email, tasks, calendar events, a
 
 ## Quick start
 
+For a pinned clean-Linux setup or container deployment, follow
+[`docs/reproducibility.md`](./docs/reproducibility.md). It uses Python 3.12.12,
+Node 22.23.3, `backend/requirements.lock`, and the included `Dockerfile`.
+The convenience startup scripts below retain their existing development setup.
+
 ### 1. Install the prerequisites
 
 - Python 3.10 or newer (3.11+ recommended)
@@ -208,6 +213,17 @@ Useful development practices:
 - Preserve accessibility, focus states, and keyboard interaction when changing the UI.
 
 ## Testing
+
+With the project dependencies, Node, and Firefox installed, run every automated
+backend and frontend/browser suite offline with:
+
+```bash
+make test
+```
+
+This command fails if a required browser/tool is missing rather than silently
+skipping browser checks. It uses disposable data, not your live workspace.
+See [setup, Docker test, and deploy instructions](./docs/reproducibility.md).
 
 Run the backend test suite from the repository root:
 
