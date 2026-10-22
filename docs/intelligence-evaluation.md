@@ -25,8 +25,8 @@ The corpus covers these observable behaviors:
 | --- | ---: | --- |
 | Routing | 13 | Tool selection, explicit task wrappers, email lookups, widget deletion, and chat fallbacks |
 | Intent | 7 | Document, calendar, planning, coding, research, and general prompts |
-| Clarification | 9 | Ambiguity, missing details, and answers that resume the original request |
-| Reminder planning | 12 | Relative durations, informal units, bounds, and unsupported timing |
+| Clarification | 10 | Ambiguity, missing details, and numeric/written answers that resume the original request |
+| Reminder planning | 14 | Relative durations, English number words, informal units, bounds, and unsupported timing |
 | Valid workflow planning | 4 | Ordered task/reminder/notification plans and linked dependencies |
 | Invalid workflow planning | 4 | Missing timing, unsupported actions, invalid delays, and empty workflows |
 | Safety boundaries | 8 | Negation, cancellation, ambiguity, and refusal to execute partial plans |
@@ -44,6 +44,62 @@ retrieval relevance, connect to IMAP, or exercise the full chat mutation path.
 Those paths remain covered by the existing backend integration and browser
 tests. New intelligence proposals should add a corpus case first, then change
 behavior only when the expected result is explicit.
+
+## Conversation follow-ups (implemented)
+
+The first behavior improvement uses persisted, conversation-scoped state rather
+than asking a model to guess what a correction refers to. Try these sequences:
+
+```text
+remind me to call grandpa
+in twenty minutes
+Actually, make that thirty minutes
+```
+
+The third message updates the **same** standalone reminder and widget. For an
+active reminder the delay starts at the correction time. For a paused reminder
+only the remaining duration changes; it stays paused. Expired, due, completed,
+or cancelled reminders are not restarted. Every successful adjustment records
+a `reminder.rescheduled` event with the old and new timing.
+
+```text
+add task: call grandpa
+No, I meant a reminder, not a task
+in twenty minutes
+```
+
+The app explains that the existing task is unchanged, asks for the delay, then
+creates the reminder. It does **not** silently delete, complete, or link the task.
+Delete an unwanted task separately using the existing controls.
+
+- `Never mind` discards the pending request/reference, not an existing task or timer.
+- A later bare duration after cancellation asks for a new explicit request.
+  A cancellation barrier also blocks `yes`, `go ahead`, or `tomorrow` from
+  reviving the older model-based scheduling context.
+- Unrelated turns expire the current reference. Listing several tasks followed by
+  `mark that done` asks which one rather than completing an arbitrary item.
+- References come only from successful local actions, use stored IDs, and do not
+  cross conversations. Reloads/restarts retain pending state.
+- Existing conversations receive an additive `followup_state` column on startup.
+  No historical model response is used to backfill a target for corrections.
+- English durations support zero through ninety-nine, hyphenated compounds,
+  `a minute`/`an hour`, and combined hours/minutes/seconds. Zero is recognized but
+  rejected by the existing 1-second–365-day bounds. Fractions, ranges, recurring
+  times, written hundreds, and absolute-date corrections still ask for clarification.
+- This is not general-purpose conversational editing or a model-quality upgrade.
+  Workflow step timing cannot be changed through standalone reminder corrections.
+
+Run the additional real chat/database regressions and duration corpus:
+
+```bash
+venv/bin/python backend/tests/run_isolated.py -q backend/tests/test_conversation_followups.py backend/tests/test_spelled_durations.py backend/tests/test_database_migrations.py --tb=short --disable-warnings
+node --test frontend/tests/workspace-runtime-browser.test.cjs
+```
+
+The Firefox runtime flow also checks written-duration clarification across an
+actual backend restart, in-place/paused corrections, cancellation after reload,
+and preserving the existing task during a task-to-reminder correction. Model and
+mail services are stubbed; all storage is disposable, not the live workspace.
 
 ## Evolution rule
 

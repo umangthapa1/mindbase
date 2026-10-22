@@ -89,6 +89,36 @@ def create_reminder(db, inputs: ReminderInputs, conversation_id=None, now=None, 
         return reminder
 
 
+def reschedule_reminder(db, reminder_id, duration_seconds, conversation_id, now=None, *, commit=True):
+    """Adjust one live standalone reminder; never restart or duplicate delivered work."""
+    with _lock:
+        now = now or utcnow()
+        row = db.get(ReminderDB, reminder_id)
+        if not row or row.conversation_id != conversation_id:
+            raise HTTPException(404, "Which reminder should I adjust? Please restate the request.")
+        inputs = ReminderInputs(label=row.label, duration_seconds=duration_seconds)
+        if db.query(WorkflowLinkDB).filter_by(reminder_id=row.id).first():
+            raise HTTPException(409, "This reminder belongs to a workflow. Please manage it through the workflow controls.")
+        # Do not move an already elapsed deadline before the scheduler claims it.
+        if row.status not in {"active", "paused"} or (
+            row.status == "active" and (row.due_at is None or row.due_at <= now)
+        ):
+            raise HTTPException(409, "Cannot restart a completed, cancelled, or due reminder. Would you like to create a new reminder?")
+        old_due, old_remaining = iso(row.due_at), row.remaining_seconds
+        row.remaining_seconds = inputs.duration_seconds
+        row.due_at = None if row.status == "paused" else now + timedelta(seconds=inputs.duration_seconds)
+        row.updated_at = now
+        event(db, "reminder.rescheduled", row.id, previous_due_at=old_due,
+              previous_remaining_seconds=old_remaining, due_at=iso(row.due_at),
+              duration_seconds=inputs.duration_seconds, status=row.status,
+              conversation_id=conversation_id)
+        if commit:
+            db.commit()
+        else:
+            db.flush()
+        return row
+
+
 def process_due(db, now=None, *, commit=True):
     """Claim each overdue active row atomically; repeated ticks/restarts don't redeliver."""
     with _lock:
@@ -156,7 +186,7 @@ def tick_once():
 def complete_recent_reminder(db, message, history, conversation_id):
     """Resolve only the latest assistant reference, never skip to an older reminder."""
     assistant = next((turn["content"] for turn in reversed(history) if turn.get("role") == "assistant"), "")
-    match = re.match(r"^(?:Created|Completed|Already completed) reminder: \*\*(.+?)\*\*", assistant)
+    match = re.match(r"^(?:Created|Updated|Completed|Already completed) reminder: \*\*(.+?)\*\*", assistant)
     if not match:
         return None
     unclear = {"success": False, "message": "Which reminder did you complete? Please use its Done button."}

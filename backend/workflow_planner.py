@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, field_validator, model_validator
 
-from workspace_planner import ReminderInputs, reminder_plan, reminder_followup, TIME_QUESTION
+from workspace_planner import ReminderInputs, looks_like_duration, reminder_plan, reminder_followup, TIME_QUESTION
 
 WORKFLOW_QUESTION = "Which task, relative reminder, or notification steps should this workflow contain?"
 WORKFLOW_TIME_QUESTION = "What relative delay should the workflow reminder use, in seconds, minutes, or hours?"
@@ -149,7 +149,7 @@ def workflow_followup(message, history):
         return None
     if re.fullmatch(r"(?:yes|yeah|sure|ok(?:ay)?|do it|go ahead)[.!?]*", message, re.I):
         return "", WORKFLOW_TIME_QUESTION
-    if not re.match(r"^(?:(?:in|after|for)\s+)?(?:(?:like|about|around)\s+)?[-\d]", message, re.I):
+    if not looks_like_duration(message):
         return None
     original = next((turn["content"] for turn in reversed(history[:-1])
                      if turn.get("role") == "user" and is_workflow_request(turn.get("content", ""))), "")
@@ -161,7 +161,7 @@ def workflow_followup(message, history):
         return "", WORKFLOW_QUESTION
     index = invalid[0]
     clause = _POLITE.sub("", pieces[index].strip())
-    delay = re.sub(r"^(?:in|after|for)\s+", "", message, flags=re.I)
+    delay = re.sub(r"^(?:in|after|for)\s+", "", message.strip(), flags=re.I)
     body = re.sub(r"^remind me\s*", "", clause, flags=re.I)
     implicit = re.match(r"^(?:(?:(?:to\s+(?:do\s+)?|about\s+)?(?:it|this|that))\b|in\b|at\b|tomorrow\b|today\b|tonight\b)", body, re.I)
     if clause.lower().startswith("remind me") and (not body or implicit):

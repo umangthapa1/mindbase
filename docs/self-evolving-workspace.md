@@ -24,7 +24,8 @@ Start Mindbase normally, open chat, and send:
 
 This creates a **Check on grandpa** countdown and an in-app notification, without creating
 a task or contacting a model. Seconds (`s`, `sec`, `secs`), minutes, hours, and compound
-durations work, including `can u remind me to stretch in like 15 mins` and
+durations work, including English numbers such as `twenty minutes` and `an hour`,
+`can u remind me to stretch in like 15 mins` and
 `set a timer for 1 minute`. Labels are limited to 200 characters and delays to
 1 second–365 days (expressed in seconds/minutes/hours).
 
@@ -32,6 +33,10 @@ Absolute times, dates, recurring schedules, fractional durations, and unrecogniz
 timing formulations ask for clarification. A timing answer such as `in 30 seconds`
 can resume a clear pending reminder request; unclear labels require a restatement.
 Existing `add task: ...` requests and calendar commands retain their existing handlers.
+Conversation-scoped [follow-ups and reminder corrections](intelligence-evaluation.md#conversation-follow-ups-implemented)
+persist across reloads/restarts. `Actually, make that thirty minutes` adjusts a
+recent standalone reminder in place; `Never mind` discards a pending request
+without cancelling any existing work.
 
 ## Persistence and lifecycle
 

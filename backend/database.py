@@ -30,6 +30,8 @@ class ConversationDB(Base):
     title = Column(String, default="New Conversation")
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    # Bounded local clarification/reference state; never inferred from model prose.
+    followup_state = Column(Text, nullable=False, default="{}")
 
     messages = relationship("MessageDB", back_populates="conversation", cascade="all, delete-orphan")
 
@@ -348,6 +350,12 @@ def _migrate_sqlite():
     tables = set(inspector.get_table_names())
 
     # ── Column additions ────────────────────────────────────────────────
+    if "conversations" in tables:
+        existing = {col["name"] for col in inspector.get_columns("conversations")}
+        if "followup_state" not in existing:
+            with engine.begin() as conn:
+                conn.execute(text("ALTER TABLE conversations ADD COLUMN followup_state TEXT NOT NULL DEFAULT '{}'"))
+
     if "emails" in tables:
         existing = {col["name"] for col in inspector.get_columns("emails")}
         if "html_body" not in existing:

@@ -8,6 +8,30 @@ import database
 from capabilities import CORE_CAPABILITIES, seed_capabilities
 
 
+def test_conversation_followup_migration_is_additive_idempotent_and_persistent(tmp_path, monkeypatch):
+    engine = create_engine(f"sqlite:///{tmp_path / 'conversation.db'}")
+    with engine.begin() as connection:
+        connection.execute(text("CREATE TABLE conversations (id TEXT PRIMARY KEY, title TEXT, created_at DATETIME, updated_at DATETIME)"))
+        connection.execute(text("INSERT INTO conversations (id, title) VALUES ('old-chat', 'Preserved title')"))
+    monkeypatch.setattr(database, "engine", engine)
+    database.init_db()
+    database.init_db()
+    factory = sessionmaker(bind=engine)
+    with factory() as db:
+        conversation = db.get(database.ConversationDB, "old-chat")
+        assert conversation.title == "Preserved title"
+        assert conversation.followup_state == "{}"
+        conversation.followup_state = json.dumps({"kind": "adjust", "item_id": "stable-reference"})
+        db.commit()
+    engine.dispose()
+    database.init_db()
+    with factory() as db:
+        assert json.loads(db.get(database.ConversationDB, "old-chat").followup_state) == {
+            "kind": "adjust", "item_id": "stable-reference",
+        }
+    engine.dispose()
+
+
 def test_legacy_capabilities_table_gets_runtime_columns_and_definitions(tmp_path, monkeypatch):
     path = tmp_path / "legacy.db"
     engine = create_engine(f"sqlite:///{path}")

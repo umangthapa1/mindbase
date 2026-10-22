@@ -13,6 +13,50 @@ _UNITS = {"s": 1, "sec": 1, "secs": 1, "second": 1, "seconds": 1,
           "m": 60, "min": 60, "mins": 60, "minute": 60, "minutes": 60,
           "h": 3600, "hr": 3600, "hrs": 3600, "hour": 3600, "hours": 3600}
 _PART = re.compile(r"(\d+)\s*(seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h)\b", re.I)
+# Deliberately bounded English grammar: zero through ninety-nine, plus a/an.
+_SMALL_NUMBERS = dict(zip(
+    "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen sixteen seventeen eighteen nineteen".split(),
+    range(20),
+))
+_TENS = dict(zip("twenty thirty forty fifty sixty seventy eighty ninety".split(), range(20, 100, 10)))
+_NUMBER_VALUES = {**_SMALL_NUMBERS, **_TENS, "a": 1, "an": 1}
+_ONES_PATTERN = "|".join(word for word, value in _SMALL_NUMBERS.items() if 1 <= value <= 9)
+_ENGLISH_NUMBER = rf"(?:(?:{'|'.join(_TENS)})(?:(?:-|\s+)(?:{_ONES_PATTERN}))?|{'|'.join(_SMALL_NUMBERS)})"
+_SPELLED_PART = re.compile(
+    rf"\b({_ENGLISH_NUMBER}|an?(?=\s+(?:second|minute|hour)\b))\s+"
+    r"(seconds?|secs?|s|minutes?|mins?|m|hours?|hrs?|h)\b", re.I,
+)
+_DURATION_PART = rf"(?:{_PART.pattern}|{_SPELLED_PART.pattern})"
+_SPELLED_DURATION = re.compile(
+    rf"{_DURATION_PART}(?:(?:\s*,\s*(?:and\s+)?|\s+(?:and\s+)?){_DURATION_PART})*", re.I,
+)
+
+
+def _duration_seconds(delay):
+    """Parse only a delay, never a reminder label; bounds are checked by the plan."""
+    delay = delay.strip().rstrip(".!?").strip()
+    delay = re.sub(r"^(?:like|about|around)\s+", "", delay, flags=re.I)
+    if len(delay) > 200:
+        return None
+    parts = list(_PART.finditer(delay))
+    residue = _PART.sub("", delay)
+    if not parts or re.sub(r"(?:\band\b|[,\s])", "", residue):
+        # Keep the legacy digit parser, but require the entire English expression
+        # to match before converting any words (no guessing from prose fragments).
+        if not _SPELLED_PART.search(delay) or not _SPELLED_DURATION.fullmatch(delay):
+            return None
+        delay = _SPELLED_PART.sub(
+            lambda part: str(sum(_NUMBER_VALUES[word] for word in re.split(r"[-\s]+", part.group(1).lower())))
+            + " " + part.group(2), delay,
+        )
+        parts = list(_PART.finditer(delay))
+    return sum(int(part.group(1)) * _UNITS[part.group(2).lower()] for part in parts)
+
+
+def looks_like_duration(message):
+    """Recognize duration-only follow-ups, without granting permission or checking bounds."""
+    delay = re.sub(r"^(?:in|after|for)\s+", "", message.strip(), flags=re.I)
+    return _duration_seconds(delay) is not None
 
 
 class ReminderInputs(BaseModel):
@@ -42,7 +86,7 @@ def reminder_followup(message, history):
         return None
     if re.fullmatch(r"(?:yes|yeah|sure|ok(?:ay)?|do it|go ahead)[.!?]*", message, re.I):
         return "", question
-    if not re.match(r"^(?:(?:in|after|for)\s+)?(?:(?:like|about|around)\s+)?[-\d]", message, re.I):
+    if not looks_like_duration(message):
         return None
     previous = next((turn["content"] for turn in reversed(history[:-1])
                      if turn.get("role") == "user" and is_reminder_request(turn.get("content", ""))), "")
@@ -50,7 +94,7 @@ def reminder_followup(message, history):
     prefix = _PREFIX.match(text)
     if not prefix:
         return "", REMINDER_QUESTION
-    delay = re.sub(r"^(?:in|after|for)\s+", "", message, flags=re.I)
+    delay = re.sub(r"^(?:in|after|for)\s+", "", message.strip(), flags=re.I)
     if "timer" in prefix.group().lower():
         title = re.search(r"\s+to\s+(.+)$", text[prefix.end():], re.I)
         return f"set a timer for {delay}" + (f" to {title.group(1)}" if title else ""), ""
@@ -79,15 +123,9 @@ def reminder_plan(message):
     else:
         match = re.fullmatch(r"(?:to\s+|for\s+)?(.+?)\s+in\s+(.+)", body, re.I)
         label, delay = (match.group(1), match.group(2)) if match else ("", "")
-    delay = delay.rstrip(".!?").strip()
-    delay = re.sub(r"^(?:like|about|around)\s+", "", delay, flags=re.I)
-    if len(delay) > 200:
-        return plan, TIME_QUESTION
-    parts = list(_PART.finditer(delay))
-    residue = _PART.sub("", delay)
-    if not parts or re.sub(r"(?:\band\b|[,\s])", "", residue):
+    seconds = _duration_seconds(delay)
+    if seconds is None:
         return plan, TIME_QUESTION if body else REMINDER_QUESTION
-    seconds = sum(int(part.group(1)) * _UNITS[part.group(2).lower()] for part in parts)
     label = label.strip().rstrip(".!?")
     if not label or len(label) > 200 or not 1 <= seconds <= MAX_DURATION:
         return plan, BOUNDS_QUESTION

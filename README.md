@@ -228,7 +228,7 @@ Current coverage includes natural-language due dates, memory upserts, email quer
 venv/bin/python backend/tests/run_isolated.py -q backend/tests/test_offline_intelligence_eval.py --tb=short --disable-warnings
 ```
 
-See [`docs/intelligence-evaluation.md`](./docs/intelligence-evaluation.md) for the corpus and its safety boundaries. The standalone scripts `backend/test.py` and `backend/test_scheduling.py` are manual checks rather than pytest tests.
+See [`docs/intelligence-evaluation.md`](./docs/intelligence-evaluation.md) for the corpus, conversation follow-up examples, and safety boundaries. The follow-up implementation supports written durations, persisted pending requests, and in-place reminder corrections without a model call. The standalone scripts `backend/test.py` and `backend/test_scheduling.py` are manual checks rather than pytest tests.
 
 ## Documentation
 

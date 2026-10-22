@@ -354,4 +354,53 @@ test('real runtime: reminders and durable workflow retry, cancellation, linked c
     await waitFor(() => evaluate(`return !document.querySelector('[data-component-id="${panel.id}"]');`),
         Boolean, 'deleted widget removed from UI');
     t.diagnostic('Verified a versioned declarative panel: safe text-only rendering, progress/list nodes, upgrade, archive, restore, and delete.');
+
+    // Follow-ups must use persisted conversation state, including across a real restart.
+    const remindersBefore = (await api('/workspace/reminders')).length;
+    await send('remind me to review the follow-up patch');
+    assert.equal((await api('/workspace/reminders')).length, remindersBefore);
+    await evaluate('workspaceRuntime.stop(); return true;');
+    await waitFor(() => evaluate('return !workspaceRuntime.busy;'), Boolean, 'follow-up poll settled');
+    await stopServer();
+    await startServer();
+    await reload();
+    await send('in twenty minutes');
+    const followupRows = await api('/workspace/reminders');
+    assert.equal(followupRows.length, remindersBefore + 1);
+    const adjusted = followupRows.find(row => row.label === 'Review the follow-up patch');
+    assert.ok(adjusted);
+    await waitFor(() => evaluate(`return document.querySelector('[data-component-id="${adjusted.component_id}"] .workspace-countdown')?.textContent;`),
+        text => /^(20:00|19:\d{2})$/.test(text), 'written duration rendered in countdown');
+    await reload();
+    await send('Actually, make that thirty minutes');
+    const changed = (await api('/workspace/reminders')).find(row => row.id === adjusted.id);
+    assert.equal(changed.component_id, adjusted.component_id);
+    assert.ok(Date.parse(changed.due_at) > Date.parse(adjusted.due_at) + 590000);
+    assert.equal((await api('/workspace/reminders')).length, remindersBefore + 1);
+    await waitFor(() => evaluate(`return document.querySelector('[data-component-id="${adjusted.component_id}"] .workspace-countdown')?.textContent;`),
+        text => /^(30:00|29:\d{2})$/.test(text), 'corrected deadline rendered without duplicate');
+    await click(adjusted.component_id, 'pause');
+    await waitFor(() => api('/workspace/reminders'), rows => rows.find(row => row.id === adjusted.id)?.status === 'paused', 'follow-up paused');
+    await send('Actually, make that ninety seconds');
+    const stillPaused = (await api('/workspace/reminders')).find(row => row.id === adjusted.id);
+    assert.equal(stillPaused.status, 'paused');
+    assert.equal(stillPaused.remaining_seconds, 90);
+    assert.equal(stillPaused.due_at, null);
+    await waitFor(() => evaluate(`return document.querySelector('[data-component-id="${adjusted.component_id}"] .workspace-countdown')?.textContent;`),
+        text => text === '01:30', 'paused correction rendered');
+
+    await send('remind me to discard this pending example');
+    await send('Never mind');
+    await reload();
+    await send('in twenty minutes');
+    assert.equal((await api('/workspace/reminders')).length, remindersBefore + 1, 'cancelled pending request cannot execute later');
+
+    await send('add task: review correction behavior');
+    const keptTask = (await api('/tasks')).tasks.find(task => task.title === 'Review correction behavior');
+    await send('No, I meant a reminder, not a task');
+    assert.equal((await api('/workspace/reminders')).length, remindersBefore + 1);
+    await send('in twenty minutes');
+    assert.equal((await api('/workspace/reminders')).length, remindersBefore + 2);
+    assert.deepEqual((await api('/tasks')).tasks.find(task => task.id === keptTask.id), keptTask);
+    t.diagnostic('Verified persisted follow-up after backend restart, written durations, in-place/paused correction, cancellation after reload, and task-preserving correction.');
 });

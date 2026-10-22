@@ -246,6 +246,14 @@ CLARIFICATION_CASES = (
         ),
         reminder_has_plan=True,
     ),
+    ClarificationCase(
+        "written timing answer keeps original activity",
+        "in twenty minutes",
+        "reminder",
+        "",
+        history=(("user", "remind me to call grandpa"), ("assistant", TIME_QUESTION)),
+        reminder_has_plan=True,
+    ),
 )
 
 
@@ -275,6 +283,10 @@ class ReminderCase:
 
 
 REMINDER_CASES = (
+    ReminderCase("written minutes", "remind me to stretch in twenty minutes",
+                 {"label": "Stretch", "duration_seconds": 1200}),
+    ReminderCase("written compound", "remind me to stretch in one hour and twenty minutes",
+                 {"label": "Stretch", "duration_seconds": 4800}),
     ReminderCase(
         "minutes",
         "remind me to stretch in 15 minutes",

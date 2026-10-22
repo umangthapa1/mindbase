@@ -22,6 +22,7 @@ from test_chat_tool_routing import chat_client, send
     ("create a reminder to call Alice in 2 minutes", 120, "Call Alice"),
     ("remind me to sleep in 1 hour and 2 minutes", 3720, "Sleep"),
     ("set a timer for 30 seconds", 30, "Timer"),
+    ("set a timer for thirty seconds", 30, "Timer"),
     ("start a timer for 1 minute to stretch", 60, "Stretch"),
 ])
 def test_reminder_is_not_a_task_or_model_call(chat_client, message, seconds, label):
@@ -42,7 +43,7 @@ def test_reminder_is_not_a_task_or_model_call(chat_client, message, seconds, lab
     "remind me to check mail tomorrow", "remind me to call Alice at 3pm",
     "remind me to call Alice every hour", "remind me to stretch in -3 seconds",
     "remind me to stretch in 0 minutes", "remind me to stretch in 1.5 hours",
-    "remind me to stretch in 999999999 hours", "remind me", "set a timer for thirty seconds",
+    "remind me to stretch in 999999999 hours", "remind me", "set a timer for thirty or forty seconds",
     "remind me to stretch in 3 seconds then delete my tasks",
 ])
 def test_unsupported_reminders_clarify_without_mutation(chat_client, message):

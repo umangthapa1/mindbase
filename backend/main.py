@@ -45,6 +45,7 @@ from workflow_runtime import (router as workflow_router, create_workflow,
 from workspace_runtime import _lock as runtime_lock
 from component_runtime import router as component_router, seed_component_templates, component_lifecycle
 from extension_runtime import router as extension_router
+from conversation_followups import resolve_followup, remember_followup
 
 logger = logging.getLogger(__name__)
 _email_sync_lock = threading.Lock()
@@ -499,7 +500,7 @@ def get_conversation(conversation_id: str, db: Session = Depends(get_db)):
         raise HTTPException(status_code=404, detail="Conversation not found")
 
     messages = []
-    for msg in conv.messages:
+    for msg in db.query(MessageDB).filter_by(conversation_id=conv.id).order_by(MessageDB.created_at, MessageDB.id):
         messages.append({
             "id": msg.id,
             "role": msg.role,
@@ -532,14 +533,15 @@ async def send_message(request: ChatRequest, db: Session = Depends(get_db)):
     db.commit()
 
     history = []
-    for msg in conv.messages:
+    for msg in db.query(MessageDB).filter_by(conversation_id=conv.id).order_by(MessageDB.created_at, MessageDB.id):
         if msg.id != user_msg.id:
             history.append({"role": msg.role, "content": msg.content})
     history.append({"role": "user", "content": request.message})
 
     # Route once. An explicit task wrapper outranks mail words in its payload;
     # ambiguous requests never reach an action extractor or mutate the workspace.
-    route = route_message(request.message, history[:-1])
+    followup = resolve_followup(db, conv, request.message)
+    route = followup.route if followup else route_message(request.message, history[:-1])
     email_context_block = ""
     direct_response = route.question
     actions_taken = []
@@ -549,7 +551,11 @@ async def send_message(request: ChatRequest, db: Session = Depends(get_db)):
     model = "local-router"
     plan = None
 
-    if route.tool == "delete_widget":
+    if followup and followup.response:
+        direct_response, actions_taken = followup.response, followup.actions
+        intent = "planning" if actions_taken else "clarification"
+        context_sources = ["reminders"] if actions_taken else []
+    elif route.tool == "delete_widget":
         result, direct_response = _delete_named_widget(db, route.query)
         if result:
             actions_taken = [result]
@@ -629,6 +635,12 @@ async def send_message(request: ChatRequest, db: Session = Depends(get_db)):
     elif not direct_response and _is_calendar_lookup(request.message):
         direct_response = _build_calendar_lookup_response(db, request.message)
         intent, context_sources = "calendar", ["calendar"]
+
+    if not (followup and followup.response):
+        remember_followup(conv, route, direct_response, actions_taken)
+    # Persist references and pending state before streaming. Failed/abandoned
+    # model responses cannot leave an older request armed for the next turn.
+    db.commit()
 
     # Model discovery/extraction used to precede even simple task creation. Keep
     # those local (and usable offline), resolving the chosen model only if needed.
