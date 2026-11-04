@@ -112,6 +112,14 @@ class EmailDB(Base):
     synced_at = Column(DateTime, default=datetime.utcnow)
 
 
+class WorkspaceSettingDB(Base):
+    __tablename__ = "workspace_settings"
+
+    key = Column(String, primary_key=True)
+    value = Column(Text, nullable=False, default="")
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
 class AutomationRuleDB(Base):
     __tablename__ = "automation_rules"
 

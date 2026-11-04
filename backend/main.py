@@ -37,7 +37,7 @@ from intelligence import chat_intelligence, PLACEHOLDER_TITLE_RE
 from capabilities import seed_capabilities
 from workspace_planner import reminder_plan, ReminderInputs
 from workspace_runtime import router as workspace_router, runtime_loop, create_reminder, complete_recent_reminder
-from database import WorkspaceEventDB, WorkspaceNotificationDB, ReminderDB, WorkspaceComponentDB
+from database import WorkspaceEventDB, WorkspaceNotificationDB, ReminderDB, WorkspaceComponentDB, WorkspaceSettingDB
 from database import WorkflowDB, WorkflowStepDB, WorkflowLinkDB, WorkflowNotificationDB
 from workflow_planner import workflow_plan
 from workflow_runtime import (router as workflow_router, create_workflow,
@@ -72,8 +72,17 @@ def _spawn_background(coro, *, name: str | None = None) -> None:
 def _sync_and_process_email(db: Session, max_results: int, unread_only: bool) -> tuple[list[EmailDB], list[dict]]:
     """Run the single shared sync path; the lock prevents duplicate IMAP work."""
     with _email_sync_lock:
-        new_emails = email_service.sync_inbox(db, max_results=max_results, unread_only=unread_only)
-        runs = process_new_emails(db, new_emails)
+        try:
+            new_emails = email_service.sync_inbox(db, max_results=max_results, unread_only=unread_only)
+            runs = process_new_emails(db, new_emails)
+        except Exception:
+            db.rollback()
+            db.merge(WorkspaceSettingDB(key="last_email_sync_error", value=datetime.utcnow().isoformat() + "Z"))
+            db.commit()
+            raise
+        db.merge(WorkspaceSettingDB(key="last_email_sync", value=datetime.utcnow().isoformat() + "Z"))
+        db.merge(WorkspaceSettingDB(key="last_email_sync_error", value=""))
+        db.commit()
         return new_emails, runs
 
 
@@ -451,6 +460,25 @@ async def health_check():
         "status": "healthy",
         "ollama": "connected" if ollama_health else "disconnected",
         "current_model": ollama_client.current_model
+    }
+
+
+@app.get("/api/status")
+async def service_status(db: Session = Depends(get_db)):
+    """Return lightweight availability information for the workspace shell."""
+    ollama_available = await ollama_client.check_health()
+    last_sync = db.get(WorkspaceSettingDB, "last_email_sync")
+    last_sync_error = db.get(WorkspaceSettingDB, "last_email_sync_error")
+    email_connected = email_service.is_connected()
+    return {
+        "backend": {"available": True},
+        "ollama": {"available": ollama_available, "model": ollama_client.current_model},
+        "email": {
+            "connected": email_connected,
+            "available": email_connected and not bool(last_sync_error and last_sync_error.value),
+            "account": email_service.account_email() if email_connected else None,
+            "last_sync": last_sync.value if last_sync else None,
+        },
     }
 
 @app.get("/api/ollama/models")
