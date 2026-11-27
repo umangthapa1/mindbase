@@ -22,6 +22,14 @@ Handles all chat interface functionality including message rendering, user input
 
 ## Chat Interface Structure
 
+## Sending the First Message
+
+`ChatManager.sendMessage()` creates a conversation automatically when there is
+no current conversation, then sends the existing composer draft to it. The draft
+remains in the composer if creation fails. If the user changes the selected
+conversation while creation is pending, the pending draft is not sent to that
+other conversation.
+
 ### HTML Structure
 ```html
 <div id="chat-container">

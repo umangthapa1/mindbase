@@ -12,6 +12,7 @@ The main application shell that serves as the entry point for the Mindbase AI wo
 - Set up event listeners via bundled JavaScript
 - Provide container for dynamic page loading
 - Include favicon and meta tags for proper display
+- Show a degraded service-status strip when the backend, Ollama, or email sync is unavailable
 
 ## Structure & Components
 
@@ -64,6 +65,14 @@ The main application shell that serves as the entry point for the Mindbase AI wo
 - Application title/logo: "Mindbase"
 - Model selector dropdown: Allows switching between available Ollama models
 - Displays current model name and status indicator
+
+#### Service status
+
+The shell includes `#serviceStatus`, a hidden-by-default status strip below the
+workspace widgets. `js/service-status.js` polls `/api/status` every 15 seconds,
+reveals the strip only when a service is unavailable, and shows the last known
+successful email sync time. That timestamp is read from the API when available
+and falls back to browser storage across a backend restart.
 
 #### Chat Interface
 - **Messages Container** (`#chat-messages`):
@@ -161,6 +170,7 @@ While index.html provides the structure, the actual behavior is implemented in J
 ### JavaScript Modules
 All JavaScript modules are loaded via script tags in the HTML:
 - `js/api.js` - Backend communication
+- `js/service-status.js` - Backend, Ollama, and email availability reporting
 - `js/app.js` - Application logic
 - `js/chat.js` - Chat interface
 - `js/dock.js` - Dock navigation

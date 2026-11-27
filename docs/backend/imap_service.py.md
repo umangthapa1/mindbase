@@ -10,7 +10,7 @@ IMAP email service that handles synchronization and retrieval of email messages 
 - Parse raw email messages into structured format
 - Cache emails locally in SQLite database for offline access
 - Support folder selection (INBOX, Sent, Drafts, custom folders)
-- Provide incremental synchronization to avoid duplicate downloads
+- Provide repeatable recent-window synchronization without duplicate downloads
 - Handle connection management, disconnections, and error recovery
 - Extract email metadata: sender, recipients, subject, date, body
 - Support both plain text and HTML email bodies
@@ -20,7 +20,7 @@ IMAP email service that handles synchronization and retrieval of email messages 
 
 ## Key Classes & Methods
 
-### EmailService
+### ImapService
 Singleton class handling all IMAP operations.
 
 #### Connection Management
@@ -59,6 +59,10 @@ Singleton class handling all IMAP operations.
   - Stores new messages in EmailDB table
   - Returns list of newly synced EmailDB objects
   - Supports limiting results and unread-only filtering
+  - The shared API wrapper records a durable `last_email_sync` timestamp after
+    the sync and automation pass succeeds
+  - Failed syncs record a separate error marker while preserving the previous
+    successful timestamp for offline UI reporting
 
 - `fetch_message(db, uid_or_id)`: 
   Fetch specific message by UID or database ID
@@ -177,12 +181,11 @@ Fields for cached email messages:
 
 ## Synchronization Strategy
 
-### Incremental Sync
-- Tracks last synchronization time per folder
-- Uses IMAP SEARCH commands to find new messages since last sync
-- Falls back to full sync if state unavailable or corrupted
-- UIDVALIDITY checking to detect mailbox resets
-- UID-based fetching to avoid re-downloading same messages
+### Repeated Sync
+- Fetches the configured recent message window
+- Uses the remote message ID to avoid duplicate local records
+- Updates unread state for messages already cached
+- Runs the same path for manual and automatic syncs
 
 ### Conflict Resolution
 - Local database considered source of truth for flags
@@ -341,10 +344,10 @@ email_service.disconnect()
 - Typical: 1-5 seconds per 100 messages (depends on server and connection)
 - Bottlenecks: Network latency, message download, parsing
 
-### Incremental Sync
-- Typically <1 second for checking new messages
-- Scales with number of new messages, not total mailbox
-- Most operations complete in under 500ms for typical usage
+### Repeatable Sync
+- Fetches the configured recent-message window
+- Uses local message IDs to avoid duplicate records
+- Runtime scales with the selected sync window rather than the entire mailbox
 
 ### Memory Usage
 - Connection object: Minimal overhead
@@ -353,10 +356,10 @@ email_service.disconnect()
 - Database handles persistence efficiently
 
 ### Bandwidth Efficiency
-- Only downloads new messages since last sync
-- Header-first option available for preview mode
-- Attachments not downloaded unless explicitly requested
-- Text content compressed during transfer implicitly
+- Fetches only the configured recent-message window
+- Existing message IDs are upserted without duplicate records
+- Attachments are bounded by the importer and stored locally when fetched
+- Text content is normalized before local storage
 
 ## Security & Privacy
 
@@ -382,10 +385,10 @@ email_service.disconnect()
 ## Limitations & Considerations
 
 ### Attachment Handling
-- Current implementation does not download or store attachments
-- Attachment presence noted but content not accessible
-- Future enhancement: optional attachment download with user consent
-- Security consideration: automatic attachment download risky
+- Attachments are stored locally when imported through the email sync path
+- Each attachment is limited to 25 MB, with at most 20 attachments per email
+- Stored filenames are generated and files use owner-only permissions
+- The Automations page can expose saved attachment downloads locally
 
 ### Folder Synchronization
 - Primary focus on INBOX synchronization
@@ -394,10 +397,9 @@ email_service.disconnect()
 - Custom folder support complete but requires explicit folder specification
 
 ### Performance with Large Mailboxes
-- Initial sync of very large mailboxes (>50k messages) may take time
-- Incremental sync remains efficient regardless of total size
-- Consider archiving old messages for better performance
-- Database indexes keep lookups fast even with large datasets
+- Sync examines the configured recent-message limit rather than the whole mailbox
+- Consider archiving old messages for better server-side search performance
+- Database indexes keep local lookups fast even with large datasets
 
 ### Connection Limits
 - Respects provider-imposed connection limits

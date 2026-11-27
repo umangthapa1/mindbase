@@ -413,6 +413,7 @@ class ChatManager {
                 $('#pageTitle').textContent = conv.title || 'Conversation';
             }
             this.renderConversations();
+            return conv;
         } catch (err) {
             console.error('Failed to create conversation:', err);
             if (requestId === this.conversationRequestId) {
@@ -420,6 +421,7 @@ class ChatManager {
                 $('#pageTitle').textContent = 'Conversation';
                 toast('Could not create conversation. Please try again.', 'error');
             }
+            return null;
         } finally {
             if (requestId === this.conversationRequestId) {
                 this.isConversationLoading = false;
@@ -654,8 +656,11 @@ class ChatManager {
         }
 
         if (!this.currentConversationId) {
-            toast('Create or select a conversation first.', 'info');
-            return;
+            // Let the first message start its own conversation. Keep the draft
+            // in the composer while the conversation is created so a failed
+            // create can be retried without losing what the user typed.
+            const createdConversation = await this.createConversation();
+            if (!createdConversation || this.currentConversationId !== createdConversation.id) return;
         }
 
         const conversationId = this.currentConversationId;

@@ -12,6 +12,7 @@ Reference pages for the no-build HTML, CSS, and JavaScript frontend.
 - [`js/api.js`](./js/api.js.md) - Backend request and streaming client
 - [`js/app.js`](./js/app.js.md) - Application shell and view lifecycle
 - [`js/chat.js`](./js/chat.js.md) - Conversations, streaming replies, and message actions
+- [`js/service-status.js`](./js/service-status.js.md) - Backend, Ollama, and email availability strip
 - [`js/dock.js`](./js/dock.js.md) - Shared navigation dock
 - [`js/email.js`](./js/email.js.md) - Email view behavior
 - [`js/toast.js`](./js/toast.js.md) - Toasts and confirmation dialogs

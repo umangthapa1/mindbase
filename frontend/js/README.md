@@ -6,7 +6,7 @@ This directory contains JavaScript files for the frontend.
 
 - `api.js` - Wrapper for backend API requests and service orchestration
 - `app.js` - Main application entrypoint, initialization, and routing
-- `chat.js` - Chat interface logic, context menu actions, and exporting conversations to `.txt` files
+- `chat.js` - Chat interface logic, automatic conversation creation on first send, context menu actions, and exporting conversations to `.txt` files
 - `dock.js` - Navigation dock/sidebar construction and state synchronization
 - `email.js` - Email client interface and message viewer logic
 - `theme.js` - System theme loader and selector utilities

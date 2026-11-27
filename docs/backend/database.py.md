@@ -19,6 +19,7 @@ Database setup and management module using SQLAlchemy. Handles database initiali
 - **TaskDB**: Tasks and to-do items with title, description, status, priority, due date, tags
 - **CalendarEventDB**: Calendar events with title, description, start/end times, location, color
 - **EmailDB**: Cached email messages from IMAP synchronization
+- **WorkspaceSettingDB**: Durable key/value settings used for runtime metadata such as email sync status
 
 ### Model Fields
 Each model includes standard fields like `id`, `created_at`, `updated_at` plus entity-specific fields:
@@ -28,6 +29,7 @@ Each model includes standard fields like `id`, `created_at`, `updated_at` plus e
 - Tasks: `title`, `description`, `status`, `priority`, `due_date`, `tags`
 - Calendar Events: `title`, `description`, `start_at`, `end_at`, `all_day`, `location`, `color`
 - Emails: `sender`, `subject`, `body`, `snippet`, `received_at`, `is_unread`, `message_id`
+- Workspace settings: `key`, `value`, `updated_at`
 
 ## Key Functions
 

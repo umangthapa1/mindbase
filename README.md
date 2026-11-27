@@ -18,10 +18,12 @@ Mindbase brings chat, memory, notes, documents, email, tasks, calendar events, a
 - **Remember important information** with a ChromaDB-backed long-term memory store.
 - **Ask questions about documents** using local embeddings and retrieval.
 - **Manage tasks and calendar events** with natural-language scheduling.
+- **Schedule reminders and workflows** through the durable workspace runtime, with in-app alerts and linked task completion.
 - **Work with email** through IMAP, including local email search and deterministic automations.
 - **Research offline** with a multi-step local research assistant.
 - **Write notes** with Markdown, preview mode, tagging, and debounced auto-save.
 - **Personalize the workspace** with themes, background patterns, and accent colors.
+- **Extend the workspace** with versioned components and validated extension packs.
 
 ## Quick start
 
@@ -86,10 +88,19 @@ python -m uvicorn main:app --host 127.0.0.1 --port 8000 --reload
 | Memory | Browse, search, and manage long-term workspace memories |
 | Tasks | Track priorities, status, tags, and natural-language due dates |
 | Calendar | View and manage events alongside scheduled tasks |
+| Workspace runtime | Durable reminders, timers, notifications, linked workflows, and configurable workspace components |
 | Email | Sync and search an IMAP mailbox locally |
 | Automations | Run email rules that save attachments, create tasks, tag messages, and record runs |
 | Research | Generate structured research reports locally and save them to notes |
 | Settings | Configure models, response length, memory behavior, themes, accents, export, and reset actions |
+
+In Chat, sending a message with no conversation selected automatically creates a
+conversation and sends the message there. The draft stays in the composer if
+conversation creation fails.
+
+The main chat shell shows a compact service-status strip when the backend, Ollama,
+or email sync is unavailable. It preserves and displays the last successful email
+sync time when that information is available.
 
 ## Email automations
 
@@ -143,6 +154,11 @@ cp backend/.env.example backend/.env
 | `EMAIL_AUTO_SYNC` | `true` | Sync a connected mailbox in the background |
 | `EMAIL_AUTO_SYNC_INTERVAL_SECONDS` | `300` | Background sync interval; minimum 60 seconds |
 | `EMAIL_AUTO_SYNC_MAX_RESULTS` | `20` | Maximum messages examined per automatic sync |
+
+The browser polls `GET /api/status` for backend and Ollama availability. Email
+availability reflects both mailbox connection state and the most recent sync
+result. The last successful sync timestamp is stored in SQLite; the browser also
+keeps a local fallback so it can remain useful across a server restart.
 
 The application creates its data directories automatically on startup.
 

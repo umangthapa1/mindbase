@@ -131,6 +131,34 @@ test('selection clears the previous view and blocks sends until history is ready
     assert.equal(elements['#sendBtn'].disabled, false);
 });
 
+test('sending without a selected conversation creates one and sends the draft', async () => {
+    const sent = [];
+    const { chat, elements } = fixture({
+        createConversation: async () => ({ id: 'C', title: 'New Conversation' }),
+        async *streamMessage(...args) { sent.push(args); },
+    });
+    chat.currentConversationId = null;
+
+    await chat.sendMessage();
+
+    assert.equal(chat.currentConversationId, 'C');
+    assert.deepEqual(sent, [['C', 'Hello', 'fixture-model']]);
+    assert.equal(elements['#messageInput'].value, '');
+});
+
+test('failed automatic conversation creation keeps the draft', async () => {
+    const { chat, elements, state } = fixture({
+        createConversation: async () => { throw new Error('create failed'); },
+    });
+    chat.currentConversationId = null;
+
+    await chat.sendMessage();
+
+    assert.equal(chat.currentConversationId, null);
+    assert.equal(elements['#messageInput'].value, 'Hello');
+    assert.equal(state.toasts.length, 1);
+});
+
 test('a new conversation invalidates an older selection', async () => {
     const pending = deferred();
     const { chat, state, elements } = fixture({

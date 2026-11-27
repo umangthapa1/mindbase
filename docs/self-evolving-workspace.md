@@ -92,9 +92,13 @@ provide OS notifications, push delivery, or a system service that runs while Min
 - `frontend/js/workspace-runtime.js`: allowlisted JSON renderer, countdowns, persistent controls,
   declarative panels, polling, and notification acknowledgements. No `eval`, generated HTML, or
   generated scripts.
+- `frontend/js/service-status.js`: polls `/api/status` every 15 seconds and shows a compact
+  degraded-state strip for backend, Ollama, or email-sync failures. The last successful email
+  sync is displayed from SQLite, with a browser-local fallback across server restarts.
 
 | Endpoint | Purpose |
 | --- | --- |
+| `GET /api/status` | Read backend, Ollama, and email availability plus the last successful email sync |
 | `GET /api/capabilities` | Read core registry |
 | `PATCH /api/capabilities/{id}` | Set timer/notifications/workflows `{"enabled": false}` |
 | `GET /api/workspace/components` | Read visible and closed widgets with current props |

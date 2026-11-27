@@ -33,6 +33,13 @@ pip install -r requirements.txt
 uvicorn main:app
 ```
 
+## Service status
+
+`GET /api/health` reports API and Ollama health. The main shell uses
+`GET /api/status`, which also reports email connection/sync state and the last
+successful email sync timestamp. Sync timestamps and the latest sync-error marker
+are stored in the `workspace_settings` SQLite table.
+
 ## Chat routing
 
 `intent_routing.py` owns tool selection before any model call or action. `main.py`
@@ -69,9 +76,11 @@ that it is already completed; multiple matches, deleted references, or a differe
 activity ask which task instead of updating an arbitrary one. A negation or future
 plan is not a completion command.
 
-**Reminder limitation:** a reminder is a task with a due time. There is currently
-no scheduled desktop/browser notification delivery service, so saving it does not
-promise a pop-up when it becomes due.
+Reminders are durable workspace runtime records, not just tasks with due dates.
+The backend worker creates an in-app notification when a reminder becomes due,
+and the visible chat page displays and acknowledges it. This is not an OS-level
+desktop notification or push service, and alerts are deferred while Mindbase is
+stopped or no visible chat page is open.
 
 Task creation, contextual completion, inbox listings, and clarification need no model inference.
 Summaries, drafts, complex scheduling, and general chat retain the selected model
@@ -101,6 +110,9 @@ Attachments are stored locally in `uploads/email-attachments/` with generated fi
 
 Relevant API routes:
 
+- `GET` `/api/status`
+- `GET` `/api/email/status`
+- `POST` `/api/email/sync`
 - `GET` / `POST` `/api/automations`
 - `PUT` / `DELETE` `/api/automations/{rule_id}`
 - `GET` `/api/automations/done`

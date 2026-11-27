@@ -24,6 +24,7 @@ The main entrypoint for the FastAPI application. Contains all API route definiti
 
 ### Health & Configuration
 - `GET /api/health` - Check application and Ollama connection status
+- `GET /api/status` - Return backend, Ollama, and email availability for the workspace shell
 - `GET /api/ollama/models` - List available Ollama models
 - `POST /api/ollama/switch` - Switch to a different Ollama model
 
@@ -82,6 +83,14 @@ The main entrypoint for the FastAPI application. Contains all API route definiti
 - `GET /api/email/inbox` - List emails from local cache
 - `GET /api/email/{id}` - Get specific email
 - `POST /api/email/{id}/summarize` - Generate email summary
+
+### Service status response
+
+The shell polls `/api/status` without credentials. The endpoint reports the
+backend as available when it responds, actively probes Ollama, and reports email
+as available only when a mailbox is connected and its latest sync has not failed.
+`email.last_sync` is the last completed sync timestamp, retained in the
+`workspace_settings` table even if a later sync fails.
 
 ## Data Flow
 1. HTTP requests arrive at route handlers in main.py
